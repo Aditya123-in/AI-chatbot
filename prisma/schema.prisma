@@ -1,0 +1,63 @@
+// Prisma schema mirrors Supabase tables (managed via sql/enable-pgvector.sql)
+// Run: npx prisma db pull  after connecting to Supabase
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model File {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  filename     String
+  storage_path String
+  status       String          @default("pending")
+  error_message String?
+  created_at   DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime        @default(now()) @db.Timestamptz(6)
+  chunks       DocumentChunk[]
+  conversations Conversation[]
+
+  @@map("files")
+}
+
+model DocumentChunk {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  file_id     String   @db.Uuid
+  filename    String
+  chunk_index Int
+  page_number Int?
+  chunk_text  String
+  embedding   Unsupported("vector(1536)")?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  file        File     @relation(fields: [file_id], references: [id], onDelete: Cascade)
+
+  @@index([file_id])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  file_id    String        @db.Uuid
+  created_at DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at DateTime      @default(now()) @db.Timestamptz(6)
+  file       File          @relation(fields: [file_id], references: [id], onDelete: Cascade)
+  messages   ChatMessage[]
+
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id String       @db.Uuid
+  role            String
+  content         String
+  created_at      DateTime     @default(now()) @db.Timestamptz(6)
+  conversation    Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id])
+  @@map("chat_messages")
+}
