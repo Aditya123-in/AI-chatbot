@@ -110,3 +110,66 @@ a:hover {
 .nav a:hover {
   color: #fff;
 }
+
+/* ---------- Multi-document UI ---------- */
+.muted { color: #64748b; }
+.small { font-size: 0.8rem; }
+
+.form-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+.form-row select, .text-input {
+  padding: 0.5rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff;
+}
+.file-list, .progress-list { margin: 0.75rem 0; padding-left: 1.2rem; }
+.progress-list li { margin-bottom: 0.4rem; }
+
+.btn-small { padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+.link-btn { background: none; border: none; color: #2563eb; cursor: pointer; padding: 0; font-size: 0.85rem; }
+.link-btn:hover { text-decoration: underline; }
+
+.selection-bar {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 1rem; align-items: center;
+  background: #f5f7fb; padding: 0.75rem 0; margin-bottom: 0.5rem;
+}
+
+.collection { margin-bottom: 1.5rem; }
+.collection-header { display: flex; justify-content: space-between; align-items: center; }
+.collection-header h2 { font-size: 1.1rem; margin: 0.5rem 0; }
+
+.doc-card {
+  display: flex; gap: 0.9rem; align-items: flex-start; background: #fff; border: 1px solid #e2e8f0;
+  border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 0.6rem;
+}
+.doc-card input[type="checkbox"] { margin-top: 0.3rem; width: 1.05rem; height: 1.05rem; }
+.doc-card-selected { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb; }
+.doc-main { flex: 1; min-width: 0; }
+.doc-title-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.doc-summary { margin: 0.4rem 0; color: #334155; font-size: 0.9rem; line-height: 1.45; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: -0.5rem 0 1rem; }
+.chip { background: #e0e7ff; color: #3730a3; border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.8rem; }
+.chip-muted { background: #f1f5f9; color: #94a3b8; }
+
+.sources summary { cursor: pointer; font-weight: 600; }
+.source-group { margin-top: 0.8rem; }
+.source-file { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.3rem; }
+.source-item { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.25rem 0; }
+.badge { background: #fef3c7; color: #92400e; border-radius: 6px; padding: 0.05rem 0.45rem; font-size: 0.75rem; }
+.passage {
+  flex-basis: 100%; white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+  padding: 0.7rem; font-family: inherit; font-size: 0.85rem; max-height: 260px; overflow: auto; margin: 0.3rem 0 0.5rem;
+}
+
+/* ---------- Chat messages ---------- */
+.msg { max-width: 80%; border-radius: 12px; padding: 0.75rem 1rem; word-break: break-word; }
+.msg-user { align-self: flex-end; background: #2563eb; color: #fff; }
+.msg-assistant { align-self: flex-start; background: #fff; color: #1a1a2e; border: 1px solid #e2e8f0; }
+.msg-author { font-size: 0.75rem; opacity: 0.8; }
+.msg-body { margin-top: 4px; }
+.msg-body.plain { white-space: pre-wrap; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol { margin: 0.4rem 0; }
+.markdown table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9rem; }
+.markdown th, .markdown td { border: 1px solid #e2e8f0; padding: 0.3rem 0.6rem; text-align: left; }
+.markdown th { background: #f8fafc; }
+.markdown code { background: #f1f5f9; padding: 0.1rem 0.3rem; border-radius: 4px; }

@@ -1,91 +1,135 @@
-# RAG Document Assistant
+# Multi-Document AI Assistant (RAG + OCR)
 
-A production-ready Retrieval-Augmented Generation (RAG) pipeline built with Next.js 14, Gemini, OpenAI embeddings, Supabase, and pgvector.
+Chat with several PDFs at once, including scanned pages, tables and charts. Built with Next.js 14, Gemini, Supabase (PostgreSQL + pgvector) and LangChain's text splitter.
+
+![Chat across a collection](docs/chat.png)
 
 ## Features
 
-- PDF upload to Supabase Storage
-- Automatic text extraction, chunking, and embedding
-- Vector similarity search (top 5 chunks)
-- Streaming chat with Gemini
-- Source citations: `[Source: filename.pdf, page X]`
-- Conversation memory
+- **Multiple documents:** upload up to 10 PDFs at a time, group them into collections, and chat with one document, any selection, or a whole collection.
+- **Balanced multi-document retrieval:** the best passages overall *plus* the best passages from each document, so one long document can't crowd out the others when you compare them.
+- **OCR for scanned pages, tables and figures:** each page is checked; only pages that need it are sent to Gemini vision. Tables come back as Markdown tables and charts as text descriptions, so they become searchable.
+- **Document summaries:** each document gets a short summary, used in the chat so the assistant knows what every document covers.
+- **Streaming answers** rendered as Markdown (including tables), with expandable source passages.
+- **Conversation memory:** the last 20 messages of each conversation.
 
-## Setup Instructions
+![Documents grouped by collection](docs/documents.png)
 
-### Step 1: Install dependencies
+## How it works
 
-Open a terminal in this project folder and run:
+### Upload and processing
+
+```
+PDFs ──► Supabase Storage ──► per-page text extraction (pdf-parse)
+                                   │
+                                   ▼
+                     Does the page need vision?
+           scanned (< 200 chars) · large image · table-like lines
+                 │ no                              │ yes
+                 ▼                                 ▼
+          extracted text            single-page PDF ──► Gemini vision
+                 │                    (text + Markdown tables + [Figure] descriptions)
+                 └───────────────┬────────────────┘
+                                 ▼
+          chunk (768 tokens, 128 overlap, per page) ──► embed (gemini-embedding-001, 1536-d)
+                                 ▼
+                 pgvector  +  2–3 sentence document summary
+```
+
+- **Why page by page?** Most pages are plain text, and text extraction is free and instant. Vision costs money and time, so it's used only where extraction fails or loses information. `OCR_MAX_PAGES` caps vision pages per document; scanned pages get priority because without OCR they have no text at all.
+- **Why single-page PDFs?** `pdf-lib` copies one page into its own small PDF, which Gemini reads directly. No image rendering libraries are needed, so it runs on serverless hosts.
+- If vision fails on a page, the extracted text is kept and processing continues.
+
+### Chat
+
+```
+question ──► embed ──► global top 6 across selected documents
+                    └─► top 2 from EACH document (kept if within 0.12 of the best score)
+                               │ merge, de-duplicate, cap at 10
+                               ▼
+        prompt = document list with summaries + passages grouped by document
+                               ▼
+                    Gemini 2.5 Flash (streamed) ──► Markdown answer
+```
+
+## Setup
+
+### 1. Install
 
 ```bash
-cd finlaticswebdev_project3-main
 npm install
 ```
 
-### Step 2: Configure environment variables
+### 2. Environment variables
 
-Open `.env.local` (create it from `.env.example`) and add:
+Copy `.env.example` to `.env.local` and fill in:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
-OPENAI_API_KEY=your_openai_api_key
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=your_random_secret_string
+NEXTAUTH_SECRET=your_random_secret_string   # openssl rand -base64 32
+
+OCR_MODE=auto        # auto | all | off
+OCR_MAX_PAGES=40     # vision pages per document
+OCR_CONCURRENCY=3    # vision pages processed at once
 ```
 
-Generate `NEXTAUTH_SECRET`:
+### 3. Database (Supabase → SQL Editor)
+
+- **New project:** run `sql/enable-pgvector.sql`.
+- **Existing project (already ran the old SQL):** run `sql/002_multi_document_ocr.sql`. It's safe to run more than once, and existing documents and conversations keep working.
+
+### 4. Storage bucket
+
+Supabase → Storage → New bucket named `pdfs`, **private**.
+
+### 5. Run
 
 ```bash
-openssl rand -base64 32
+npm run dev     # http://localhost:3000
+npm test        # unit tests, no API keys or database needed
 ```
 
-### Step 3: Set up Supabase database
+**Re-process old documents** to get OCR, summaries and correct page numbers: `POST /api/process` with `{ "fileId": "..." }`.
 
-1. Open your [Supabase Dashboard](https://supabase.com/dashboard)
-2. Go to **SQL Editor**
-3. Paste and run the entire contents of `sql/enable-pgvector.sql`
+## API
 
-### Step 4: Create Supabase Storage bucket
+| Endpoint | Method | Body / purpose |
+|---|---|---|
+| `/api/upload` | POST | Multipart: `files` (1–10 PDFs), optional `collectionId` or `newCollectionName` |
+| `/api/process` | POST | `{ fileId }`: extract, OCR, chunk, embed, summarise |
+| `/api/chat` | POST | `{ message, fileIds? , collectionId?, conversationId? }`, streamed (SSE) |
+| `/api/search` | POST | `{ query, fileIds? , collectionId? }`: see which passages retrieval returns |
+| `/api/files` | GET | All documents and collections |
+| `/api/collections` | GET / POST | List collections / create `{ name }` |
 
-1. In Supabase Dashboard, go to **Storage**
-2. Click **New bucket**
-3. Name: `pdfs`
-4. Set **Public bucket** to **OFF** (private)
-5. Click **Create bucket**
+## Project structure
 
-### Step 5: Start the development server
-
-```bash
-npm run dev
+```
+lib/
+  pdfPages.js       per-page text, image detection, table heuristic, vision plan
+  vision.js         Gemini vision OCR, document summaries, concurrency limiter
+  pdfProcessor.js   upload pipeline: extract → OCR → chunk → embed → summarise
+  chunker.js        token-based chunking per page
+  embedder.js       gemini-embedding-001 (1536 dimensions)
+  retrieval.js      merging global + per-document results, prompt context
+  vectorSearch.js   pgvector search calls
+  geminiRAG.js      prompt and streaming answer
+  scope.js          which documents a request covers
+  history.js        chat history clean-up for Gemini
+  db.js             Supabase queries
+sql/
+  enable-pgvector.sql          full schema (new installs)
+  002_multi_document_ocr.sql   migration for existing installs
+tests/                         node:test unit tests + a sample mixed PDF
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+## Limitations
 
-## Usage Flow
-
-1. Go to **Home** and upload a PDF
-2. Go to **Documents** and wait for status to become `ready`
-3. Click **Chat** on a ready document
-4. Ask questions and receive streamed answers with citations
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/upload` | POST | Upload PDF (multipart form, field: `file`) |
-| `/api/process` | POST | Manually reprocess a file (`{ fileId }`) |
-| `/api/search` | POST | Vector search (`{ query, fileId?, limit? }`) |
-| `/api/chat` | POST | Streaming RAG chat (SSE) |
-| `/api/files` | GET | List all uploaded files |
-
-## Tech Stack
-
-- Next.js 14 (Pages Router)
-- Gemini 2.0 Flash (streaming)
-- OpenAI text-embedding-3-small
-- Supabase Storage + PostgreSQL + pgvector
-- pdf-parse + LangChain TextSplitter
-- NextAuth
+- OCR uses an LLM, so it can occasionally misread text or describe a chart imperfectly. The source passages show exactly what was extracted.
+- Table detection is a heuristic. Unusual table layouts might be missed (their text is still extracted, just not as a table).
+- Processing runs in the request (`/api/process`, up to 300 s). For very large PDFs, a background job queue would be the next step.
+- Authentication is a demo credentials provider; documents are not separated per user.

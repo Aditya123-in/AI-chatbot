@@ -1,25 +1,25 @@
 import React from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
-const ChatMessage = ({ sender, message, isStreaming }) => (
-  <div
-    style={{
-      alignSelf: sender === "user" ? "flex-end" : "flex-start",
-      maxWidth: "80%",
-      background: sender === "user" ? "#2563eb" : "#fff",
-      color: sender === "user" ? "#fff" : "#1a1a2e",
-      border: sender === "user" ? "none" : "1px solid #e2e8f0",
-      borderRadius: 12,
-      padding: "0.75rem 1rem",
-      whiteSpace: "pre-wrap",
-      wordBreak: "break-word",
-    }}
-  >
-    <strong style={{ fontSize: "0.75rem", opacity: 0.8 }}>
-      {sender === "user" ? "You" : "Assistant"}
-      {isStreaming ? " ..." : ""}
-    </strong>
-    <div style={{ marginTop: 4 }}>{message}</div>
-  </div>
-);
+// Assistant answers are Markdown (bold, lists, tables from OCR'd pages), so render them.
+const ChatMessage = ({ sender, message, isStreaming }) => {
+  const isUser = sender === "user";
+  return (
+    <div className={`msg ${isUser ? "msg-user" : "msg-assistant"}`}>
+      <strong className="msg-author">
+        {isUser ? "You" : "Assistant"}
+        {isStreaming ? " ..." : ""}
+      </strong>
+      {isUser ? (
+        <div className="msg-body plain">{message}</div>
+      ) : (
+        <div className="msg-body markdown">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message}</ReactMarkdown>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export default ChatMessage;

@@ -10,12 +10,27 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Collection {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  files      File[]
+
+  @@map("collections")
+}
+
 model File {
   id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collection_id String?        @db.Uuid
   filename     String
   storage_path String
   status       String          @default("pending")
   error_message String?
+  summary      String?
+  page_count   Int?
+  ocr_pages    Int             @default(0)
+  chunk_count  Int?
+  collection   Collection?     @relation(fields: [collection_id], references: [id], onDelete: SetNull)
   created_at   DateTime        @default(now()) @db.Timestamptz(6)
   updated_at   DateTime        @default(now()) @db.Timestamptz(6)
   chunks       DocumentChunk[]
@@ -30,6 +45,7 @@ model DocumentChunk {
   filename    String
   chunk_index Int
   page_number Int?
+  content_type String  @default("text") // text | ocr | vision
   chunk_text  String
   embedding   Unsupported("vector(1536)")?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
@@ -41,10 +57,12 @@ model DocumentChunk {
 
 model Conversation {
   id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  file_id    String        @db.Uuid
+  file_id    String?       @db.Uuid // legacy single-document conversations
+  file_ids   String[]      @db.Uuid
+  scope_key  String?
   created_at DateTime      @default(now()) @db.Timestamptz(6)
   updated_at DateTime      @default(now()) @db.Timestamptz(6)
-  file       File          @relation(fields: [file_id], references: [id], onDelete: Cascade)
+  file       File?         @relation(fields: [file_id], references: [id], onDelete: Cascade)
   messages   ChatMessage[]
 
   @@map("conversations")
