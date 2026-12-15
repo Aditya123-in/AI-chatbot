@@ -58,12 +58,9 @@ export default async function handler(req, res) {
     });
 
     let fullAnswer = "";
-    for await (const chunk of stream) {
-      const text = chunk.text();
-      if (text) {
-        fullAnswer += text;
-        res.write(`data: ${JSON.stringify({ type: "token", text })}\n\n`);
-      }
+    for await (const text of stream) {
+      fullAnswer += text;
+      res.write(`data: ${JSON.stringify({ type: "token", text })}\n\n`);
     }
 
     await saveMessage(conversation.id, "assistant", fullAnswer);

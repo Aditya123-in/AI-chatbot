@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import PdfUploader from "../components/PdfUploader";
+import { getBrowserSupabase } from "../lib/supabaseBrowser";
 
 const HomePage = () => {
   const [collections, setCollections] = useState([]);
@@ -24,24 +25,39 @@ const HomePage = () => {
     setProgress([]);
 
     try {
-      // 1. Upload all files in one request.
-      const formData = new FormData();
-      files.forEach((f) => formData.append("files", f));
-      if (collectionId) formData.append("collectionId", collectionId);
-      if (newCollectionName) formData.append("newCollectionName", newCollectionName);
-
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      // 1. Register the files and get a one-time upload link for each.
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          files: files.map((f) => ({ name: f.name, size: f.size, type: f.type })),
+          collectionId,
+          newCollectionName,
+        }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
-      setProgress(data.files.map((f) => ({ id: f.id, filename: f.filename, state: "queued" })));
+      setProgress(data.uploads.map(({ file }) => ({ id: file.id, filename: file.filename, state: "queued" })));
       if (newCollectionName) {
         fetch("/api/collections").then((r) => r.json()).then((d) => setCollections(d.collections || []));
       }
 
-      // 2. Process them one at a time (extraction, OCR, embeddings).
-      for (const f of data.files) {
-        updateRow(f.id, { state: "processing" });
+      // 2. Send each PDF straight from the browser to Supabase Storage.
+      const supabase = getBrowserSupabase();
+      const uploaded = [];
+      for (const [i, { file, path, token }] of data.uploads.entries()) {
+        updateRow(file.id, { state: "processing", detail: "uploading..." });
+        const { error } = await supabase.storage.from("pdfs").uploadToSignedUrl(path, token, files[i], {
+          contentType: "application/pdf",
+        });
+        if (error) updateRow(file.id, { state: "error", detail: `Upload failed: ${error.message}` });
+        else uploaded.push(file);
+      }
+
+      // 3. Process them one at a time (extraction, OCR, embeddings).
+      for (const f of uploaded) {
+        updateRow(f.id, { state: "processing", detail: "reading pages..." });
         try {
           const pr = await fetch("/api/process", {
             method: "POST",

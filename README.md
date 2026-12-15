@@ -11,6 +11,8 @@ Chat with several PDFs at once, including scanned pages, tables and charts. Buil
 - **OCR for scanned pages, tables and figures:** each page is checked; only pages that need it are sent to Gemini vision. Tables come back as Markdown tables and charts as text descriptions, so they become searchable.
 - **Document summaries:** each document gets a short summary, used in the chat so the assistant knows what every document covers.
 - **Streaming answers** rendered as Markdown (including tables), with expandable source passages.
+- **Reliable AI calls:** busy or retired Gemini models are retried and replaced by a backup model automatically; each call times out after 30 s.
+- **Direct-to-storage uploads:** PDFs go from the browser straight to Supabase Storage through one-time signed links, so large files work on serverless hosts.
 - **Conversation memory:** the last 20 messages of each conversation.
 
 ![Documents grouped by collection](docs/documents.png)
@@ -20,7 +22,7 @@ Chat with several PDFs at once, including scanned pages, tables and charts. Buil
 ### Upload and processing
 
 ```
-PDFs ──► Supabase Storage ──► per-page text extraction (pdf-parse)
+PDFs ──(browser uploads directly, signed link)──► Supabase Storage ──► per-page text extraction (pdf-parse)
                                    │
                                    ▼
                      Does the page need vision?
@@ -49,7 +51,7 @@ question ──► embed ──► global top 6 across selected documents
                                ▼
         prompt = document list with summaries + passages grouped by document
                                ▼
-                    Gemini 2.5 Flash (streamed) ──► Markdown answer
+                    Gemini 3.5 Flash-Lite, 3.6 Flash as backup (streamed) ──► Markdown answer
 ```
 
 ## Setup
@@ -99,7 +101,7 @@ npm test        # unit tests, no API keys or database needed
 
 | Endpoint | Method | Body / purpose |
 |---|---|---|
-| `/api/upload` | POST | Multipart: `files` (1–10 PDFs), optional `collectionId` or `newCollectionName` |
+| `/api/upload` | POST | `{ files: [{ name, size, type }], collectionId?, newCollectionName? }` → a one-time signed upload link per file; the browser uploads each PDF straight to Supabase Storage (avoids Vercel's ~4.5 MB request limit) |
 | `/api/process` | POST | `{ fileId }`: extract, OCR, chunk, embed, summarise |
 | `/api/chat` | POST | `{ message, fileIds? , collectionId?, conversationId? }`, streamed (SSE) |
 | `/api/search` | POST | `{ query, fileIds? , collectionId? }`: see which passages retrieval returns |
